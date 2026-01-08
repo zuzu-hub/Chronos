@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chronos - Interactive History Timeline</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Custom Config & Styles -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        stone: {
+                            50: '#fafaf9',
+                            100: '#f5f5f4',
+                            200: '#e7e5e4',
+                            300: '#d6d3d1',
+                            400: '#a8a29e',
+                            500: '#78716c',
+                            600: '#57534e',
+                            700: '#44403c',
+                            800: '#292524',
+                            900: '#1c1917',
+                        }
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'scale(0.95)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' },
+                        }
+                    },
+                    animation: {
+                        fadeIn: 'fadeIn 0.2s ease-out',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        .mask-image-gradient {
+            mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
+            -webkit-mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
+        }
+    </style>
+</head>
+<body class="bg-stone-50 text-stone-800 antialiased">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect } = React;
+
+        // ==========================================
+        //  CONFIGURATION: LIVE DATA LINKS
+        // ==========================================
+        // FIX APPLIED: Added quotes around URLs and ensured output=csv format
+        
+        const DATA_CONFIG = {
+            Sumeria:   { url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSJjnb_gsrEekEHk8FZFEW-5fDZm31NTrODrm7mIrnwDLkdsjL2yH655-1zqXTXxQQ-lIceqskIVTCt/pub?gid=0&single=true&output=csv", color: '#D97706' },
+            Egypt:     { url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSJjnb_gsrEekEHk8FZFEW-5fDZm31NTrODrm7mIrnwDLkdsjL2yH655-1zqXTXxQQ-lIceqskIVTCt/pub?gid=1490125177&single=true&output=csv", color: '#059669' },
+            Israel:    { url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSJjnb_gsrEekEHk8FZFEW-5fDZm31NTrODrm7mIrnwDLkdsjL2yH655-1zqXTXxQQ-lIceqskIVTCt/pub?gid=678348654&single=true&output=csv", color: '#2563EB' },
+            Byblos:    { url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSJjnb_gsrEekEHk8FZFEW-5fDZm31NTrODrm7mIrnwDLkdsjL2yH655-1zqXTXxQQ-lIceqskIVTCt/pub?gid=632609130&single=true&output=csv", color: '#7C3AED' },
+            Scythia:   { url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSJjnb_gsrEekEHk8FZFEW-5fDZm31NTrODrm7mIrnwDLkdsjL2yH655-1zqXTXxQQ-lIceqskIVTCt/pub?gid=168297097&single=true&output=csv", color: '#9A3412' },
+            Punt:      { url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSJjnb_gsrEekEHk8FZFEW-5fDZm31NTrODrm7mIrnwDLkdsjL2yH655-1zqXTXxQQ-lIceqskIVTCt/pub?gid=2015295191&single=true&output=csv", color: '#EA580C' },
+            Meluhha:   { url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSJjnb_gsrEekEHk8FZFEW-5fDZm31NTrODrm7mIrnwDLkdsjL2yH655-1zqXTXxQQ-lIceqskIVTCt/pub?gid=580219690&single=true&output=csv", color: '#0D9488' },
+            Celestial: { url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSJjnb_gsrEekEHk8FZFEW-5fDZm31NTrODrm7mIrnwDLkdsjL2yH655-1zqXTXxQQ-lIceqskIVTCt/pub?gid=1056053355&single=true&output=csv", color: '#475569' },
+        };
+        // ==========================================
+
+
+        // --- ICONS ---
+        const IconWrapper = ({ children, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg>
+        );
+        const Search = (props) => <IconWrapper {...props}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></IconWrapper>;
+        const BookOpen = (props) => <IconWrapper {...props}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></IconWrapper>;
+        const Globe = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></IconWrapper>;
+        const Star = (props) => <IconWrapper {...props}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></IconWrapper>;
+        const X = (props) => <IconWrapper {...props}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></IconWrapper>;
+        const ChevronUp = (props) => <IconWrapper {...props}><polyline points="18 15 12 9 6 15"></polyline></IconWrapper>;
+        const Share2 = (props) => <IconWrapper {...props}><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></IconWrapper>;
+        const Clock = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></IconWrapper>;
+        const Filter = (props) => <IconWrapper {...props}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></IconWrapper>;
+        const RefreshCw = (props) => <IconWrapper {...props}><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></IconWrapper>;
+
+
+        // --- BACKUP DATASETS (FALLBACK) ---
+        const BACKUP_DATA = {
+            Sumeria: `Time,Period / Empire,Description
+10000 BCE,End of Glacial Period,The ice sheets retreat.
+9500 BCE,Building of Göbekli Tepe,First monumental temple complex.
+5400 BCE,Founding of Eridu,First city created by the gods.
+4000 BCE,City of Inanna,Worship of Inanna Begins.
+3100 BCE,The Sumerian Language,Cuneiform marks history start.
+2700 BCE,Reign of Gilgamesh,Historical King Gilgamesh rules Uruk.
+2100 BCE,The Ziggurat of Ur,King Ur-Nammu builds the pyramid.
+2004 BCE,The Fall of Ur,The empire collapses.`,
+            Egypt: `Time,Period / Empire,Description
+10000 BCE,Qadan Culture,Semi-permanent camps in Nubia.
+3100 BCE,The Narmer Palette,King Narmer unifies Egypt.
+2580 BCE,The Giza Complex,Khufu builds the Great Pyramid.
+1479 BCE,Hatshepsut,She declares herself Pharaoh.
+1274 BCE,Battle of Kadesh,Largest chariot battle in history.
+30 BCE,Death of Cleopatra,End of the Ptolemaic dynasty.`,
+            Israel: `Time,Period / Empire,Description
+1208 BCE,The Merneptah Stele,First mention of Israel.
+1005 BCE,Reign of David,David captures Jerusalem.
+586 BCE,Solomon's Temple Destroyed,Exile to Babylon.
+1948 CE,Declaration of Independence,State of Israel declared.`,
+            Byblos: `Time,Period / Empire,Description
+5000 BCE,Neolithic Settlement,Earliest settlement begins.
+1200 BCE,The Phoenician Alphabet,Sarcophagus of Ahiram.
+332 BCE,Surrender to Alexander,Peaceful surrender.`,
+            Scythia: `Time,Period / Empire,Description
+900 BCE,Cimmerian Displacement,Migration from Central Asia.
+750 BCE,Apex of Art,Gold-working peak.
+339 BCE,Death of Ateas,King killed by Philip II.`,
+            Punt: `Time,Period / Empire,Description
+2500 BCE,First Recorded Voyage,Pharaoh Sahure expedition.
+1493 BCE,Hatshepsut's Expedition,Living myrrh trees brought back.`,
+            Meluhha: `Time,Period / Empire,Description
+3300 BCE,Early Harappan,Towns coalesce.
+2600 BCE,Mature Harappan,Rise of Mohenjo-Daro.
+1900 BCE,Decline,Cities abandoned.`,
+            Celestial: `Time,Period / Empire,Description
+4300 BCE,Age of Taurus,Era of Bull worship.
+2150 BCE,Age of Aries,Era of Ram symbolism.
+1 CE,Age of Pisces,Era of Fish symbolism.`
+        };
+
+        // --- PARSING ---
+
+        const parseYear = (timeStr) => {
+          if (!timeStr) return 0;
+          const cleanStr = timeStr.toString().replace(/,/g, '').trim();
+          const isBCE = /BCE|BC/i.test(cleanStr);
+          const match = cleanStr.match(/(\d{3,5})/);
+          
+          if (match) {
+            let year = parseInt(match[0], 10);
+            return isBCE ? -year : year;
+          }
+          const matchSmall = cleanStr.match(/(\d{1,2})/);
+          if (matchSmall) {
+              let year = parseInt(matchSmall[0], 10);
+              return isBCE ? -year : year;
+          }
+          return 0;
+        };
+
+        const parseCSV = (csvText, category, color) => {
+          if (!csvText) return [];
+          const lines = csvText.split('\n');
+          const events = [];
+
+          // Start at 1 to skip header
+          for (let i = 1; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line) continue;
+
+            const regex = /(?:^|,)(\"(?:[^\"]+|\"\")*\"|[^,]*)/g;
+            let matches = [];
+            let match;
+            while ((match = regex.exec(line))) {
+              let val = match[1];
+              if (val.startsWith('"') && val.endsWith('"')) {
+                val = val.slice(1, -1);
+              }
+              matches.push(val.trim());
+            }
+
+            if (matches.length >= 2) {
+              const time = matches[0];
+              const sortYear = parseYear(time);
+              const title = matches[1];
+              const description = matches[2] || "";
+
+              events.push({
+                id: `${category}-${i}`,
+                category,
+                color,
+                time,
+                sortYear,
+                title,
+                description
+              });
+            }
+          }
+          return events;
+        };
+
+        // --- COMPONENTS ---
+
+        const CategoryBadge = ({ category, color, active, onClick }) => (
+          <button
+            onClick={onClick}
+            className={`flex-shrink-0 px-4 py-1.5 rounded-full text-xs font-bold mr-2 mb-2 transition-all duration-300 border select-none flex items-center gap-2 ${
+              active 
+                ? 'shadow-sm ring-1 ring-offset-1 ring-transparent transform hover:scale-105' 
+                : 'bg-stone-50 text-stone-400 border-stone-200 hover:bg-stone-100 hover:border-stone-300'
+            }`}
+            style={{ 
+                backgroundColor: active ? color : undefined,
+                color: active ? '#fff' : undefined,
+                borderColor: active ? color : undefined,
+            }}
+          >
+            <span className={`w-2 h-2 rounded-full ${active ? 'bg-white' : 'bg-stone-300'}`}></span>
+            {category}
+          </button>
+        );
+
+        const EventModal = ({ event, onClose }) => {
+          if (!event) return null;
+          return (
+            <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-md transition-opacity duration-300 animate-fadeIn" onClick={onClose}>
+              <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden transform transition-all scale-100 ring-1 ring-black/5" onClick={e => e.stopPropagation()}>
+                <div className="relative overflow-hidden p-6 pb-8" style={{ backgroundColor: event.color }}>
+                    <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/0 to-black/20"></div>
+                    <div className="relative z-10 flex justify-between items-start">
+                        <div className="inline-flex items-center space-x-2 bg-black/20 backdrop-blur-sm rounded-full px-3 py-1 text-white/90 text-[10px] font-bold uppercase tracking-widest border border-white/10">
+                            <Globe size={10} />
+                            <span>{event.category}</span>
+                        </div>
+                        <button onClick={onClose} className="p-2 rounded-full bg-black/20 hover:bg-black/30 text-white transition-all transform hover:rotate-90"><X size={18} /></button>
+                    </div>
+                    <div className="relative z-10 mt-6 text-white">
+                         <div className="flex items-center space-x-2 opacity-90 text-sm font-medium mb-2 font-mono">
+                            <Clock size={14} />
+                            <span>{event.time}</span>
+                        </div>
+                        <h2 className="text-3xl font-bold font-serif leading-tight text-white drop-shadow-sm">{event.title}</h2>
+                    </div>
+                </div>
+                <div className="p-8 bg-white">
+                    <div className="prose prose-stone prose-lg text-stone-600 mb-8 leading-relaxed font-light">{event.description}</div>
+                    <div className="flex justify-between items-center pt-6 border-t border-stone-100">
+                        <span className="text-xs text-stone-400 font-medium uppercase tracking-wide">Historical Record</span>
+                        <button onClick={() => navigator.clipboard.writeText(`${event.title} (${event.time}) - ${event.description}`)} className="flex items-center space-x-2 px-4 py-2 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-600 text-sm font-medium transition-colors border border-stone-200"><Share2 size={16} /><span>Copy</span></button>
+                    </div>
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        const TimelineEvent = ({ event, isLeft, onClick }) => {
+            if (event.category === 'Celestial') {
+                return (
+                    <div className="w-full flex justify-center mb-24 mt-12 relative z-10">
+                         <div className="absolute top-1/2 left-0 w-full h-px bg-gradient-to-r from-transparent via-stone-300 to-transparent -z-10"></div>
+                        <div className="bg-stone-900 text-stone-100 px-8 py-3 rounded-full shadow-xl border border-stone-700 flex items-center space-x-4 transform hover:scale-105 transition-transform duration-500 cursor-help group max-w-2xl">
+                            <div className="p-2 bg-stone-800 rounded-full group-hover:bg-stone-700 transition-colors"><Star className="w-4 h-4 text-yellow-500" /></div>
+                            <div className="flex flex-col md:flex-row md:items-center md:space-x-4">
+                                <span className="font-bold uppercase tracking-widest text-[10px] text-stone-400">{event.time}</span>
+                                <span className="font-serif italic text-lg tracking-wide text-yellow-50/90">{event.title}</span>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+            return (
+              <div className={`mb-12 flex justify-between items-center w-full group ${isLeft ? 'flex-row-reverse' : ''}`}>
+                <div className="order-1 w-5/12"></div>
+                <div className="z-20 flex items-center justify-center order-1 w-8 h-8 rounded-full border-4 border-stone-50 shadow-lg transition-all duration-300 group-hover:scale-110 bg-white" >
+                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: event.color }}></div>
+                </div>
+                <div onClick={() => onClick(event)} className={`order-1 w-5/12 relative rounded-xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] bg-white transform transition-all hover:-translate-y-1 hover:shadow-[0_8px_30px_-4px_rgba(0,0,0,0.12)] cursor-pointer duration-300 group-hover:ring-1 ring-black/5 overflow-hidden`}>
+                  <div className="absolute left-0 top-0 bottom-0 w-1.5" style={{ backgroundColor: event.color }}></div>
+                  <div className="px-6 py-5">
+                    <div className="flex justify-between items-center mb-3">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-stone-50 text-stone-500 border border-stone-100">{event.category}</span>
+                        <span className="text-xs font-mono text-stone-400 font-medium">{event.time}</span>
+                    </div>
+                    <h3 className="font-bold font-serif text-stone-900 text-xl mb-2 leading-tight group-hover:text-stone-700 transition-colors">{event.title}</h3>
+                    <p className="text-sm text-stone-500 leading-relaxed line-clamp-2 font-light">{event.description}</p>
+                  </div>
+                </div>
+              </div>
+            );
+        };
+
+        const MobileTimelineEvent = ({ event, onClick }) => {
+            if (event.category === 'Celestial') {
+                return (
+                    <div className="my-10 py-6 bg-stone-100/50 rounded-xl border border-stone-200 text-center mx-4">
+                         <div className="flex items-center justify-center space-x-2 mb-2">
+                            <Star className="w-3 h-3 text-yellow-600" />
+                            <span className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">{event.time}</span>
+                         </div>
+                         <h3 className="font-serif italic text-stone-800 text-lg">{event.title}</h3>
+                    </div>
+                );
+            }
+            return (
+                <div onClick={() => onClick(event)} className="mb-6 ml-6 relative pl-6 pb-4 border-l-2 border-stone-200 last:border-0">
+                    <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full border-2 border-stone-50 shadow-sm bg-white flex items-center justify-center">
+                         <div className="w-2 h-2 rounded-full" style={{ backgroundColor: event.color }}></div>
+                    </div>
+                    <div className="bg-white p-5 rounded-xl shadow-sm border border-stone-100 active:scale-95 transition-transform relative overflow-hidden">
+                        <div className="absolute top-0 left-0 w-1 h-full" style={{ backgroundColor: event.color }}></div>
+                        <div className="flex justify-between items-start mb-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{event.category}</span>
+                            <span className="text-[10px] font-mono text-stone-500 bg-stone-50 px-2 py-0.5 rounded">{event.time}</span>
+                        </div>
+                        <h3 className="font-bold font-serif text-stone-800 text-lg mb-1">{event.title}</h3>
+                        <p className="text-xs text-stone-500 line-clamp-2 font-light">{event.description}</p>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+          const [activeCategories, setActiveCategories] = useState({
+            Sumeria: true, Egypt: true, Israel: true, Byblos: true,
+            Scythia: true, Punt: true, Meluhha: true, Celestial: true
+          });
+          
+          const [sortOrder, setSortOrder] = useState('asc');
+          const [searchTerm, setSearchTerm] = useState('');
+          const [selectedEvent, setSelectedEvent] = useState(null);
+          const [showScrollTop, setShowScrollTop] = useState(false);
+          const [events, setEvents] = useState([]);
+          const [loading, setLoading] = useState(true);
+
+          useEffect(() => {
+            const handleScroll = () => { setShowScrollTop(window.scrollY > 400); };
+            window.addEventListener('scroll', handleScroll);
+            return () => window.removeEventListener('scroll', handleScroll);
+          }, []);
+
+          // --- LIVE DATA FETCHING ---
+          useEffect(() => {
+            const fetchAllData = async () => {
+                setLoading(true);
+                let allFetchedEvents = [];
+                
+                const fetchPromises = Object.keys(DATA_CONFIG).map(async (key) => {
+                    const config = DATA_CONFIG[key];
+                    let csvText = '';
+                    
+                    // 1. Try Fetching URL
+                    if (config.url) {
+                        try {
+                            const response = await fetch(config.url);
+                            if (response.ok) {
+                                csvText = await response.text();
+                            } else {
+                                console.warn(`Failed to fetch ${key}, falling back.`);
+                                csvText = BACKUP_DATA[key];
+                            }
+                        } catch (err) {
+                            console.warn(`Error fetching ${key}:`, err);
+                            csvText = BACKUP_DATA[key];
+                        }
+                    } else {
+                        // 2. Use Backup if no URL
+                        csvText = BACKUP_DATA[key];
+                    }
+
+                    // 3. Parse
+                    const parsed = parseCSV(csvText, key, config.color);
+                    return parsed;
+                });
+
+                const results = await Promise.all(fetchPromises);
+                results.forEach(arr => {
+                    allFetchedEvents = [...allFetchedEvents, ...arr];
+                });
+
+                setEvents(allFetchedEvents);
+                setLoading(false);
+            };
+
+            fetchAllData();
+          }, []);
+
+          const filteredEvents = useMemo(() => {
+            let filtered = events.filter(e => activeCategories[e.category]);
+            
+            if (searchTerm) {
+                const lowerTerm = searchTerm.toLowerCase();
+                filtered = filtered.filter(e => 
+                    e.title.toLowerCase().includes(lowerTerm) || 
+                    e.description.toLowerCase().includes(lowerTerm) ||
+                    e.time.toLowerCase().includes(lowerTerm)
+                );
+            }
+
+            return filtered.sort((a, b) => {
+              return sortOrder === 'asc' 
+                ? a.sortYear - b.sortYear 
+                : b.sortYear - a.sortYear;
+            });
+          }, [events, activeCategories, sortOrder, searchTerm]);
+
+          const toggleCategory = (cat) => {
+            setActiveCategories(prev => ({ ...prev, [cat]: !prev[cat] }));
+          };
+
+          const clearSearch = () => setSearchTerm('');
+          const scrollToTop = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+          return (
+            <div className="min-h-screen bg-stone-50 font-sans text-stone-800 flex flex-col selection:bg-indigo-100 selection:text-indigo-900" style={{ fontFamily: '"Inter", sans-serif' }}>
+              
+              {selectedEvent && <EventModal event={selectedEvent} onClose={() => setSelectedEvent(null)} />}
+
+              <header className="bg-white/90 shadow-sm sticky top-0 z-40 border-b border-stone-200 backdrop-blur-md">
+                <div className="max-w-6xl mx-auto px-4 py-4">
+                  <div className="flex flex-col space-y-4">
+                    <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+                        <div className="flex items-center space-x-3 cursor-pointer group" onClick={() => { setSortOrder('asc'); clearSearch(); }}>
+                            <div className="bg-stone-900 p-2.5 rounded-xl shadow-lg transform group-hover:rotate-12 transition-transform duration-300">
+                                <Globe className="text-white w-6 h-6" />
+                            </div>
+                            <div>
+                                <h1 className="text-2xl font-bold text-stone-900 tracking-tight leading-none font-serif" style={{ fontFamily: '"Playfair Display", serif' }}>Chronos</h1>
+                                <p className="text-[10px] text-stone-500 font-bold uppercase tracking-[0.2em] mt-1">Interactive Timeline</p>
+                            </div>
+                        </div>
+                        <div className="relative w-full md:w-80 group">
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><Search className="h-4 w-4 text-stone-400 group-focus-within:text-stone-600 transition-colors" /></div>
+                            <input type="text" className="block w-full pl-10 pr-10 py-2.5 border border-stone-200 rounded-full leading-5 bg-stone-50 text-stone-900 placeholder-stone-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-stone-400 focus:border-transparent sm:text-sm transition-all shadow-inner hover:bg-white" placeholder="Search history..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                            {searchTerm && (<button onClick={clearSearch} className="absolute inset-y-0 right-0 pr-3 flex items-center"><X className="h-4 w-4 text-stone-400 hover:text-stone-600 cursor-pointer" /></button>)}
+                        </div>
+                    </div>
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-t border-stone-100 pt-3">
+                        <div className="flex-1 overflow-x-auto pb-2 md:pb-0 scrollbar-hide -mx-4 px-4 md:mx-0 md:px-0 mask-image-gradient">
+                            <div className="flex flex-nowrap items-center">
+                                <span className="text-[10px] text-stone-400 mr-3 uppercase font-bold tracking-wider flex-shrink-0 flex items-center gap-1"><Filter size={10} /> Filters:</span>
+                                {Object.keys(DATA_CONFIG).map(cat => (
+                                    <CategoryBadge key={cat} category={cat} color={DATA_CONFIG[cat].color} active={activeCategories[cat]} onClick={() => toggleCategory(cat)} />
+                                ))}
+                            </div>
+                        </div>
+                        <div className="flex bg-stone-100 rounded-lg p-1 self-start md:self-auto flex-shrink-0">
+                            <button onClick={() => setSortOrder('asc')} className={`px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all ${sortOrder === 'asc' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-500 hover:text-stone-700'}`}>Oldest</button>
+                            <button onClick={() => setSortOrder('desc')} className={`px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all ${sortOrder === 'desc' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-500 hover:text-stone-700'}`}>Newest</button>
+                        </div>
+                    </div>
+                  </div>
+                </div>
+              </header>
+
+              <main className="max-w-6xl mx-auto px-4 py-12 flex-grow w-full">
+                {loading && (
+                    <div className="flex justify-center py-20">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-stone-900"></div>
+                    </div>
+                )}
+
+                {!loading && filteredEvents.length === 0 && (
+                  <div className="text-center py-24 bg-white rounded-2xl shadow-sm border border-dashed border-stone-300 mt-8 mx-auto max-w-lg">
+                    <BookOpen className="w-16 h-16 text-stone-200 mx-auto mb-6" />
+                    <h3 className="text-xl font-serif text-stone-800 mb-2">No historical records found</h3>
+                    <p className="text-stone-500 text-sm mb-6">Try adjusting your filters or search terms.</p>
+                    {searchTerm && <button onClick={clearSearch} className="text-white bg-stone-800 px-6 py-2 rounded-full text-sm font-medium hover:bg-stone-700 transition-colors">Clear Search</button>}
+                  </div>
+                )}
+
+                <div className="hidden md:block relative wrap overflow-hidden p-4 h-full min-h-[500px]">
+                  {filteredEvents.length > 0 && <div className="absolute border-opacity-20 border-stone-300 h-full border-l-2 border-dashed" style={{ left: '50%' }}></div>}
+                  {filteredEvents.map((event, index) => <TimelineEvent key={event.id} event={event} isLeft={index % 2 === 0} onClick={setSelectedEvent} />)}
+                </div>
+
+                <div className="md:hidden">
+                    {filteredEvents.map((event) => <MobileTimelineEvent key={event.id} event={event} onClick={setSelectedEvent} />)}
+                </div>
+              </main>
+
+              <button onClick={scrollToTop} className={`fixed bottom-8 right-8 bg-stone-800 text-white p-3 rounded-full shadow-2xl hover:bg-stone-700 transition-all duration-300 z-40 transform hover:scale-110 ${showScrollTop ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10 pointer-events-none'}`}><ChevronUp size={24} /></button>
+              
+              <footer className="text-center py-12 text-stone-400 text-xs border-t border-stone-200 bg-white">
+                <p className="font-serif italic text-stone-500 mb-2">"History is the version of past events that people have decided to agree upon."</p>
+                <p>© 2024 Chronos Visualization. Data sourced from public historical records.</p>
+              </footer>
+            </div>
+          );
+        }
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
